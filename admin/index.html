@@ -48,7 +48,7 @@ table{width:100%;border-collapse:collapse}th{text-align:left;color:var(--mute);f
 <section id="login"><div class="login-card"><div class="big brand">Oink</div><h2>Farms admin</h2><p>Sign in with a registered Google account that has been granted access to the farm spreadsheet.</p><button id="signin" class="btn" style="width:100%">Continue with Google</button><p id="setup" class="setup">Farm records are stored in the private Google Sheet.</p></div></section>
 <div id="app"><nav id="nav"></nav><main id="main"></main></div><div id="modal"></div><div id="toast"></div>
 <script>
-let T=null,D={},CH=[],page='dash',cat='All';
+let D={},CH=[],page='dash',cat='All';
 const $=s=>document.querySelector(s),inr=n=>'₹'+Math.round(n||0).toLocaleString('en-IN'),sum=(a,k)=>a.reduce((s,x)=>s+(+x[k]||0),0),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const CATS=['Feed','Medicine','Labour','Electricity','Water','Transport','Repairs','Other'],COL=['#ff8fa3','#f4c152','#7ed6a8','#7fb7ff','#c39bff','#ff9b6b','#6fe0e0','#b9a3b8'];
 const SC={Animals:{add:'Add pen',cols:[['pen','Pen'],['stage','Stage'],['count','Animal count','number'],['avgWeightKg','Avg weight (kg)','number'],['notes','Notes']]},
@@ -59,8 +59,8 @@ Chart.defaults.color='#b9a3b8';Chart.defaults.borderColor='#47304d';Chart.defaul
 async function api(m,p,b){return OinkSheets.api(m,p,b)}
 function toast(m,e){const t=$('#toast');t.textContent=m;t.className='on'+(e?' err':'');clearTimeout(t.h);t.h=setTimeout(()=>t.className='',2600)}
 const safe=f=>async(...a)=>{try{await f(...a)}catch(e){toast(e.message||'Something went wrong',1)}};
-$('#signin').onclick=safe(async()=>{T=await OinkSheets.signIn();await start()});
-function out(){OinkSheets.signOut();T=null;$('#app').style.display='none';$('#login').style.display='grid'}
+$('#signin').onclick=safe(async()=>{await OinkSheets.signIn();await start()});
+function out(){OinkSheets.signOut();$('#app').style.display='none';$('#login').style.display='grid'}
 const NAV=[['dash','🏠','Dashboard'],['animals','🐖','Animals'],['feed','🌾','Feed stock'],['orders','📦','Orders'],['expenses','🧾','Expenses'],['insights','📈','Spending patterns'],['investors','🤝','Investors']];
 async function start(){try{D=await api('GET','data');$('#login').style.display='none';$('#app').style.display='grid';go(page)}catch(e){out();toast(e.message||'Unable to load farm data',1)}}
 function go(p){page=p;$('#nav').innerHTML=`<div class="brand">Oink Farms<small>Admin portal</small></div>`+NAV.map(n=>`<a class="${n[0]==p?'on':''}" onclick="go('${n[0]}')"><span>${n[1]}</span>${n[2]}</a>`).join('')+`<a class="out" onclick="out()"><span>🚪</span>Sign out</a>`;
@@ -115,4 +115,5 @@ const msg=`Hello ${f.supplier}, this is Oink Farms. Please supply ${n} kg of ${f
 if(f.phone)window.open('https://wa.me/'+String(f.phone).replace(/\D/g,'')+'?text='+encodeURIComponent(msg),'_blank');closeM();await load();go('orders');toast('Order saved')})}
 const deliver=safe(async id=>{const o=D.Orders.find(x=>x.id==id),f=D.Feed.find(x=>x.item==o.item);await api('PUT','Orders/'+id,{status:'Delivered'});if(f)await api('PUT','Feed/'+f.id,{qtyKg:f.qtyKg+o.qtyKg});
 await api('POST','Expenses',{date:new Date().toISOString().slice(0,10),category:'Feed',description:'Order: '+o.item+' '+o.qtyKg+' kg',amount:o.estCost,paidTo:o.supplier});await load();go('orders');toast('Stock updated and expense logged')});
+if(OinkSheets.restoreSession())start();
 </script></body></html>

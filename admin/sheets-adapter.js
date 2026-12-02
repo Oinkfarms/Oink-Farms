@@ -7,7 +7,9 @@
     Orders: ['id', 'date', 'item', 'qtyKg', 'estCost', 'supplier', 'status']
   };
   const base = 'https://sheets.googleapis.com/v4/spreadsheets/';
+  const sessionKey = 'oink-farms-admin-session';
   let token = '';
+  let tokenExpiresAt = 0;
   let tokenClient;
   let userEmail = '';
 
@@ -20,6 +22,21 @@
     return value;
   }
 
+  function clearSession() {
+    token = '';
+    tokenExpiresAt = 0;
+    userEmail = '';
+    window.sessionStorage.removeItem(sessionKey);
+  }
+
+  function saveSession() {
+    window.sessionStorage.setItem(sessionKey, JSON.stringify({
+      token,
+      expiresAt: tokenExpiresAt,
+      userEmail
+    }));
+  }
+
   function googleRequest() {
     return new Promise((resolve, reject) => {
       tokenClient.callback = response => {
@@ -27,7 +44,13 @@
           reject(new Error(response.error_description || 'Google sign-in was not completed.'));
           return;
         }
+        const lifetime = Number(response.expires_in);
+        if (!response.access_token || !Number.isFinite(lifetime) || lifetime <= 0) {
+          reject(new Error('Google did not return a valid access token. Please sign in again.'));
+          return;
+        }
         token = response.access_token;
+        tokenExpiresAt = Date.now() + lifetime * 1000;
         resolve();
       };
       tokenClient.requestAccessToken({ prompt: 'select_account consent' });
@@ -51,7 +74,10 @@
     }
     if (!response.ok) {
       const message = result.error?.message || `Google Sheets request failed (HTTP ${response.status}).`;
-      if (response.status === 401) throw new Error('Google access expired. Sign out and sign in again.');
+      if (response.status === 401) {
+        clearSession();
+        throw new Error('Google access expired. Sign in again to continue.');
+      }
       if (response.status === 403) throw new Error('This Google account needs access to the farm spreadsheet. Ask the owner to share it with this account as an Editor.');
       throw new Error(message);
     }
@@ -193,12 +219,32 @@
       await googleRequest();
       const profile = await request('https://www.googleapis.com/oauth2/v3/userinfo');
       userEmail = profile.email || '';
+      saveSession();
       await ensureTabs();
       return token;
     },
+    restoreSession() {
+      const saved = window.sessionStorage.getItem(sessionKey);
+      if (!saved) return false;
+      try {
+        const session = JSON.parse(saved);
+        if (typeof session.token !== 'string' || !session.token
+          || !Number.isFinite(session.expiresAt) || session.expiresAt <= Date.now() + 30000
+          || typeof session.userEmail !== 'string' || !session.userEmail) {
+          clearSession();
+          return false;
+        }
+        token = session.token;
+        tokenExpiresAt = session.expiresAt;
+        userEmail = session.userEmail;
+        return true;
+      } catch {
+        clearSession();
+        return false;
+      }
+    },
     signOut() {
-      token = '';
-      userEmail = '';
+      clearSession();
     },
     api
   };
