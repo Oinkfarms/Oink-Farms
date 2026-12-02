@@ -84,7 +84,7 @@
       const data = await request(rangeUrl(name, 'A:Z'));
       const firstRow = data.values?.[0] || [];
       if (!firstRow.length) {
-        await request(rangeUrl(name, 'A1'), {
+        await request(rangeUrl(name, 'A1', '?valueInputOption=RAW'), {
           method: 'PUT',
           body: JSON.stringify({ values: [columns] })
         });
