@@ -16,7 +16,22 @@ The public site is static on GitHub Pages. The admin page signs in with Google a
 5. In Google Sheets, use **Share** to grant access only to registered team Google accounts. Give the farm owner account ownership and team members Editor or Viewer access as appropriate. The spreadsheet’s sharing permissions control access to the actual data.
 6. Publish the changed `admin/config.js` and admin page through the GitHub Pages workflow.
 
-The spreadsheet has five tabs: `Animals`, `Feed`, `Expenses`, `Investors`, and `Orders`. Each tab uses the corresponding field names as row 1 headers. The admin page creates missing tabs and headers on first sign-in; existing non-empty tabs with unexpected headers are left untouched and produce a clear error.
+The spreadsheet has these tabs: `Animals`, `Feed`, `Expenses`, `Investors`, `Orders`, `Suggestions`, and `Activity`. Each tab uses the corresponding field names as row 1 headers. The admin page creates missing tabs and headers on first sign-in; existing non-empty tabs with unexpected headers are left untouched and produce a clear error. Users who have Google spreadsheet Editor access can add and edit farm records through the portal; each portal change is written back to the shared spreadsheet and added to the Activity log.
+
+Signed-in team members can send suggestions in the admin portal. Suggestions are saved to the private `Suggestions` tab and shown on the admin dashboard and Suggestions page. The portal's Activity page records the signed-in email, action, record, and before/after details for changes made through the portal.
+
+All Google accounts with Editor access to this spreadsheet have the same editing permissions in the portal; there is no separate per-user admin/reader role. Changes made through the portal are saved to the shared sheet. Do not share Editor access with people who should only view data.
+
+### Include direct Google Sheets edits in the Activity log
+
+The Sheets API does not fire Google Apps Script edit triggers for changes made by the portal. The portal writes its own activity entries. To also log edits made manually in Google Sheets:
+
+1. Sign in to the admin portal once so it creates the `Activity` tab and its headers.
+2. Open the farm spreadsheet as its owner, choose **Extensions → Apps Script**, and paste the contents of [`scripts/sheet-edit-audit.gs`](./scripts/sheet-edit-audit.gs) into the script editor.
+3. Save the project, select `installOinkFarmSheetEditAudit`, and run it once. Review and approve the requested Google permissions.
+4. Make a manual test edit in a farm-data tab and confirm an entry appears in `Activity`.
+
+The installable trigger runs under the account that created it. Google may not reveal the active editor's email for some account types; those entries are recorded as `Unavailable`. For multi-cell pastes, Google does not provide the previous values to the trigger, so the log records the edited range and its resulting values. Direct changes made by other API clients are not captured by this edit trigger.
 
 Google OAuth consent and access to the sheet are both required. The Pages HTML is public, but a user who has not been granted spreadsheet access cannot read or change farm records. For an app in OAuth testing mode, Google only permits the accounts listed as test users; publishing a generally available OAuth app may require Google verification.
 
