@@ -4,8 +4,19 @@
     Feed: ['id', 'item', 'qtyKg', 'reorderKg', 'pricePerKg', 'supplier', 'phone'],
     Expenses: ['id', 'date', 'category', 'description', 'amount', 'paidTo'],
     Investors: ['id', 'name', 'amount', 'date', 'notes'],
-    Orders: ['id', 'date', 'item', 'qtyKg', 'estCost', 'supplier', 'status']
+    Orders: ['id', 'date', 'item', 'qtyKg', 'estCost', 'supplier', 'status'],
+    Suggestions: ['id', 'date', 'userEmail', 'suggestion', 'status'],
+    Activity: ['id', 'date', 'userEmail', 'action', 'sheet', 'recordId', 'summary', 'details']
   };
+  const requiredFields = {
+    Animals: ['pen', 'stage', 'count', 'avgWeightKg'],
+    Feed: ['item', 'qtyKg', 'reorderKg', 'pricePerKg', 'supplier'],
+    Expenses: ['date', 'category', 'description', 'amount', 'paidTo'],
+    Investors: ['name', 'amount', 'date'],
+    Orders: ['date', 'item', 'qtyKg', 'estCost', 'supplier', 'status'],
+    Suggestions: ['suggestion']
+  };
+  const numericFields = new Set(['count', 'avgWeightKg', 'qtyKg', 'reorderKg', 'pricePerKg', 'amount', 'estCost']);
   const base = 'https://sheets.googleapis.com/v4/spreadsheets/';
   const sessionKey = 'oink-farms-admin-session';
   let token = '';
@@ -151,20 +162,88 @@
     return headers[sheet].map(column => row[column] ?? '');
   }
 
+  function nextId(rows) {
+    return Math.max(Date.now(), ...rows.map(row => Number(row.id) || 0)) + Math.floor(Math.random() * 1000);
+  }
+
+  async function appendRow(sheet, row) {
+    await request(rangeUrl(sheet, 'A:Z', ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS'), {
+      method: 'POST',
+      body: JSON.stringify({ majorDimension: 'ROWS', values: [rowValues(sheet, row)] })
+    });
+  }
+
+  function validateEntry(sheet, row) {
+    const unknown = Object.keys(row).filter(column => !['_rowNumber', 'id'].includes(column) && !headers[sheet].includes(column));
+    if (unknown.length) throw new Error(`Unknown ${sheet} field: ${unknown.join(', ')}.`);
+    for (const field of requiredFields[sheet]) {
+      const value = row[field];
+      if (value === undefined || value === null || (typeof value === 'string' && !value.trim())) {
+        throw new Error(`${field} is required.`);
+      }
+      if (numericFields.has(field) && (!Number.isFinite(Number(value)) || Number(value) < 0)) {
+        throw new Error(`${field} must be a non-negative number.`);
+      }
+    }
+    if (row.date && !/^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(String(row.date))) {
+      throw new Error('Enter a valid date.');
+    }
+    if (sheet === 'Expenses' && !['Feed', 'Medicine', 'Labour', 'Electricity', 'Water', 'Transport', 'Repairs', 'Other'].includes(row.category)) {
+      throw new Error('Choose a valid expense category.');
+    }
+    if (sheet === 'Orders' && !['Pending', 'Delivered'].includes(row.status)) {
+      throw new Error('Choose a valid order status.');
+    }
+    if (sheet === 'Suggestions' && String(row.suggestion).trim().length > 2000) {
+      throw new Error('Suggestions must be 2,000 characters or fewer.');
+    }
+  }
+
+  async function logChange(action, sheet, recordId, before, after) {
+    const rows = await readSheet('Activity');
+    const summary = action === 'CREATE'
+      ? `Created ${sheet} record`
+      : action === 'UPDATE'
+        ? `Updated ${sheet} record`
+        : action === 'DELETE'
+          ? `Deleted ${sheet} record`
+          : `Submitted a suggestion`;
+    const entry = {
+      id: nextId(rows),
+      date: new Date().toISOString(),
+      userEmail,
+      action,
+      sheet,
+      recordId,
+      summary,
+      details: JSON.stringify({ before: before || null, after: after || null })
+    };
+    try {
+      await appendRow('Activity', entry);
+    } catch (error) {
+      throw new Error(`The change was saved to the spreadsheet, but its activity log failed. Do not retry the change. ${error.message}`);
+    }
+  }
+
   async function api(method, path, body) {
     const parts = path.split('/');
     if (method === 'GET' && path === 'data') return loadAll();
     const sheet = parts[0];
-    if (!headers[sheet]) throw new Error('Unknown farm data tab.');
+    if (!headers[sheet] || sheet === 'Activity') throw new Error('Unknown or read-only farm data tab.');
     const rows = await readSheet(sheet);
 
     if (method === 'POST') {
-      const id = Math.max(0, ...rows.map(row => Number(row.id) || 0)) + 1;
-      const created = { id, ...body };
-      await request(rangeUrl(sheet, 'A:Z', ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS'), {
-        method: 'POST',
-        body: JSON.stringify({ majorDimension: 'ROWS', values: [rowValues(sheet, created)] })
-      });
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Enter valid data before saving.');
+      const id = nextId(rows);
+      const created = { ...body, id };
+      if (sheet === 'Suggestions') {
+        created.date = new Date().toISOString();
+        created.userEmail = userEmail;
+        created.status = 'New';
+      }
+      validateEntry(sheet, created);
+      await appendRow(sheet, created);
+      await logChange(sheet === 'Suggestions' ? 'SUGGESTION' : 'CREATE', sheet, id, null, created);
       return created;
     }
 
@@ -172,12 +251,15 @@
     const current = rows.find(row => Number(row.id) === id);
     if (!current) throw new Error('The requested entry was not found. Refresh and try again.');
     if (method === 'PUT') {
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Enter valid data before saving.');
       const updated = { ...current, ...body, id };
+      validateEntry(sheet, updated);
       const lastColumn = String.fromCharCode(64 + headers[sheet].length);
       await request(rangeUrl(sheet, `A${current._rowNumber}:${lastColumn}${current._rowNumber}`, '?valueInputOption=RAW'), {
         method: 'PUT',
         body: JSON.stringify({ majorDimension: 'ROWS', values: [rowValues(sheet, updated)] })
       });
+      await logChange('UPDATE', sheet, id, current, updated);
       return updated;
     }
     if (method === 'DELETE') {
@@ -199,6 +281,7 @@
           }]
         })
       });
+      await logChange('DELETE', sheet, id, current, null);
       return { ok: true };
     }
     throw new Error('Unsupported spreadsheet operation.');
