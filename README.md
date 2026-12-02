@@ -5,45 +5,32 @@ The public farm site and admin interface are published from this GitHub reposito
 - Public site: <https://oinkfarms.github.io/Oink-Farms/>
 - Admin page: <https://oinkfarms.github.io/Oink-Farms/admin/>
 
-GitHub Pages serves static pages only. The admin screen uses the Node API and PostgreSQL service defined in `render.yaml` for secure login and shared farm data.
+The public site is static on GitHub Pages. The admin page signs in with Google and reads/writes farm data directly in a private Google spreadsheet. No server password or GitHub write token is used by the browser.
+
+## Configure Google Sheets access
+
+1. Sign in to Google as `oinkswinefarms@gmail.com` and upload the private `data/oinkfarms.xlsx` workbook to Google Drive. Open it with Google Sheets and save/convert it to a Google spreadsheet. Keep the spreadsheet private.
+2. In Google Cloud Console, create a project, enable the Google Sheets API, configure the OAuth consent screen for external users, and create an OAuth **Web application** client.
+3. Add `https://oinkfarms.github.io` to the OAuth client’s authorized JavaScript origins. Add `http://localhost:3000` if testing locally. During OAuth testing, add the admin and approved team accounts as test users.
+4. In `admin/config.js`, set the OAuth client ID and the spreadsheet ID from the Google Sheets URL. These identifiers are public configuration, not passwords or API secrets.
+5. In Google Sheets, use **Share** to grant access only to registered team Google accounts. Give the farm owner account ownership and team members Editor or Viewer access as appropriate. The spreadsheet’s sharing permissions control access to the actual data.
+6. Publish the changed `admin/config.js` and admin page through the GitHub Pages workflow.
+
+The spreadsheet has five tabs: `Animals`, `Feed`, `Expenses`, `Investors`, and `Orders`. Each tab uses the corresponding field names as row 1 headers. The admin page creates missing tabs and headers on first sign-in; existing non-empty tabs with unexpected headers are left untouched and produce a clear error.
+
+Google OAuth consent and access to the sheet are both required. The Pages HTML is public, but a user who has not been granted spreadsheet access cannot read or change farm records. For an app in OAuth testing mode, Google only permits the accounts listed as test users; publishing a generally available OAuth app may require Google verification.
+
+The admin toolbar links to the spreadsheet and downloads it as an Excel `.xlsx` file. Use the spreadsheet’s normal version history and sharing controls for recovery and collaboration.
 
 ## Local development
 
 1. Install Node.js, then run `npm ci`.
 2. Run `npm start`.
-3. Open <http://localhost:3000> for the public home page or <http://localhost:3000/admin> for the admin portal.
-4. The local-only default password is `oink123`. Set `ADMIN_PASSWORD` before exposing the API beyond your computer.
+3. Open <http://localhost:3000> for the public home page or <http://localhost:3000/admin> for the local server-backed admin portal.
+4. The local-only default password is `oink123`. Set `ADMIN_PASSWORD` before exposing the local API beyond your computer.
 
-Without `DATABASE_URL`, local development uses `data/oinkfarms.xlsx`. Do not add that workbook or any `.env` file to Git.
+The local server uses `data/oinkfarms.xlsx` when `DATABASE_URL` is not configured. Do not add the workbook or any `.env` file to Git.
 
-## Hosted admin setup
+## Important storage limits
 
-1. In Render, create a Blueprint from this repository and review the current prices for the web service and persistent PostgreSQL database before confirming creation. The blueprint is configured to create both resources.
-2. Set `ADMIN_PASSWORD` in the Render service environment to a new, strong password. Do not reuse passwords that have been shared in chat.
-3. Wait for the service health check to pass at `/health`. The default frontend API address is `https://oink-farms-admin-api.onrender.com`.
-4. The GitHub Pages admin page signs in to that API. The API accepts browser requests only from `https://oinkfarms.github.io`.
-
-If Render assigns a different service URL, update the `API_BASE` default in `admin/index.html` and publish that change.
-
-## Import the existing workbook
-
-The workbook is intentionally excluded from Git. Import it from a trusted local machine after Render has created the database:
-
-1. In Render, copy the PostgreSQL **external** connection string and keep it private.
-2. From this project folder in PowerShell, set the connection string without pasting it into chat:
-
-   ```powershell
-   $env:DATABASE_URL = Read-Host "Paste the private Render external database URL"
-   $env:DATABASE_SSL = "true"
-   npm run migrate:workbook
-   Remove-Item Env:DATABASE_URL
-   Remove-Item Env:DATABASE_SSL
-   ```
-
-3. The importer refuses to write if the hosted database already contains rows. It imports the workbook in one transaction and prints per-sheet row counts.
-
-The `data/oinkfarms.xlsx` file stays local and is never uploaded to GitHub or the Pages artifact.
-
-## GitHub Pages
-
-The Actions workflow deploys the static repository root on pushes to `main`. The public homepage and `admin/index.html` are available on Pages; the API and database run separately on Render. Never commit the workbook, passwords, database URLs, or other credentials.
+GitHub Pages cannot write back to the repository or to an Excel file stored as a Pages asset. Farm records are stored in Google Sheets, and the spreadsheet is not committed to this public repository. Never place workbook data, OAuth client secrets, Google credentials, passwords, or access tokens in the repository.
