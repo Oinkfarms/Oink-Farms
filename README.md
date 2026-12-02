@@ -22,6 +22,8 @@ Google OAuth consent and access to the sheet are both required. The Pages HTML i
 
 The admin toolbar links to the spreadsheet and downloads it as an Excel `.xlsx` file. Use the spreadsheet’s normal version history and sharing controls for recovery and collaboration.
 
+The admin portal keeps the Google access token and signed-in email in tab-scoped `sessionStorage`, so reloading the same tab reuses the login until the tab session ends or the Google access token expires. Signing out clears this session data. Farm records themselves are not stored in browser storage. Google access tokens are short-lived; after expiry, sign in again to continue.
+
 ## Local development
 
 1. Install Node.js, then run `npm ci`.
