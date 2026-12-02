@@ -2,6 +2,9 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐖</text></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="config.js"></script>
+<script src="sheets-adapter.js"></script>
 <style>
 :root{--bg:#1c1220;--panel:#2a1b2e;--panel2:#35233a;--line:#47304d;--ink:#f7ede7;--mute:#b9a3b8;--pink:#ff8fa3;--gold:#f4c152;--sage:#7ed6a8;--red:#ff6b6b;--sky:#7fb7ff}
 *{box-sizing:border-box;margin:0}body{font:15px/1.5 'DM Sans',system-ui,sans-serif;background:radial-gradient(900px 500px at 85% -10%,#5a2a52 0,transparent 60%),radial-gradient(700px 500px at -10% 110%,#3b2a1a 0,transparent 60%),var(--bg);color:var(--ink);min-height:100vh}
@@ -13,6 +16,9 @@ input,select{background:#22152a;border:1px solid var(--line);border-radius:10px;
 #login{min-height:100vh;display:grid;place-items:center;padding:20px}#login form{width:min(420px,100%);text-align:center}
 #login .big{font-size:clamp(72px,18vw,130px);line-height:.9;background:linear-gradient(180deg,#ffd0d8,var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent;animation:rise .9s cubic-bezier(.2,.8,.2,1)}
 #login p{color:var(--mute);margin:10px 0 22px}#login input{margin-bottom:12px;text-align:center}
+#login .login-card{width:min(440px,100%);text-align:center;background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:24px;padding:32px}
+#login .login-card p{color:var(--mute);margin:10px 0 22px}
+#login .setup{font-size:13px;margin-top:16px!important}
 @keyframes rise{from{opacity:0;transform:translateY(30px) scale(.96)}}
 #app{display:none;grid-template-columns:240px 1fr;min-height:100vh}
 nav{position:sticky;top:0;height:100vh;padding:26px 16px;border-right:1px solid var(--line);background:#22152699;backdrop-filter:blur(14px);display:flex;flex-direction:column;gap:4px}
@@ -39,11 +45,10 @@ table{width:100%;border-collapse:collapse}th{text-align:left;color:var(--mute);f
 @media(max-width:820px){#app{grid-template-columns:1fr}nav{position:fixed;top:auto;bottom:0;left:0;right:0;height:auto;flex-direction:row;overflow-x:auto;padding:8px;z-index:5;border:0;border-top:1px solid var(--line)}.brand,nav .out{display:none}nav a{flex-direction:column;gap:0;font-size:11px;padding:8px 12px;white-space:nowrap}main{padding-bottom:100px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
-<section id="login"><form id="lf"><div class="big brand">Oink</div><h2>Farms admin</h2><p>Sign in to manage your herd, feed, money and investors.</p><input id="pw" type="password" placeholder="Admin password" autocomplete="current-password" required autofocus><button class="btn" style="width:100%">Sign in</button></form></section>
+<section id="login"><div class="login-card"><div class="big brand">Oink</div><h2>Farms admin</h2><p>Sign in with a registered Google account that has been granted access to the farm spreadsheet.</p><button id="signin" class="btn" style="width:100%">Continue with Google</button><p id="setup" class="setup">Farm records are stored in the private Google Sheet.</p></div></section>
 <div id="app"><nav id="nav"></nav><main id="main"></main></div><div id="modal"></div><div id="toast"></div>
 <script>
-const API_BASE=(window.OINK_API_BASE||(location.hostname==='localhost'||location.hostname==='127.0.0.1'?location.origin:'https://oink-farms-admin-api.onrender.com')).replace(/\/$/,'');
-let T=sessionStorage.oinkT,D={},CH=[],page='dash',cat='All';
+let T=null,D={},CH=[],page='dash',cat='All';
 const $=s=>document.querySelector(s),inr=n=>'₹'+Math.round(n||0).toLocaleString('en-IN'),sum=(a,k)=>a.reduce((s,x)=>s+(+x[k]||0),0),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const CATS=['Feed','Medicine','Labour','Electricity','Water','Transport','Repairs','Other'],COL=['#ff8fa3','#f4c152','#7ed6a8','#7fb7ff','#c39bff','#ff9b6b','#6fe0e0','#b9a3b8'];
 const SC={Animals:{add:'Add pen',cols:[['pen','Pen'],['stage','Stage'],['count','Animal count','number'],['avgWeightKg','Avg weight (kg)','number'],['notes','Notes']]},
@@ -51,15 +56,16 @@ Feed:{add:'Add feed item',cols:[['item','Item'],['qtyKg','In stock (kg)','number
 Expenses:{add:'Add expense',cols:[['date','Date','date'],['category','Category','select'],['description','Description'],['amount','Amount (₹)','number'],['paidTo','Paid to']]},
 Investors:{add:'Add investment',cols:[['name','Investor'],['amount','Amount (₹)','number'],['date','Date','date'],['notes','Notes']]}};
 Chart.defaults.color='#b9a3b8';Chart.defaults.borderColor='#47304d';Chart.defaults.font.family='DM Sans';
-async function api(m,p,b){let r;try{r=await fetch(API_BASE+'/api/'+p,{method:m,headers:{'Content-Type':'application/json','x-token':T||''},body:b&&JSON.stringify(b)})}catch{throw Error('Could not reach the farm service. Please try again shortly.')}let j;try{j=await r.json()}catch{throw Error('The farm service returned an invalid response.')}if(r.status==401&&p!='login'){out();throw Error(j.error)}if(!r.ok)throw Error(j.error||'The request failed');return j}
+async function api(m,p,b){return OinkSheets.api(m,p,b)}
 function toast(m,e){const t=$('#toast');t.textContent=m;t.className='on'+(e?' err':'');clearTimeout(t.h);t.h=setTimeout(()=>t.className='',2600)}
 const safe=f=>async(...a)=>{try{await f(...a)}catch(e){toast(e.message||'Something went wrong',1)}};
-$('#lf').onsubmit=safe(async e=>{e.preventDefault();T=(await api('POST','login',{password:$('#pw').value})).token;sessionStorage.oinkT=T;await start()});
-function out(){sessionStorage.removeItem('oinkT');T=null;$('#app').style.display='none';$('#login').style.display='grid'}
+$('#signin').onclick=safe(async()=>{T=await OinkSheets.signIn();await start()});
+function out(){OinkSheets.signOut();T=null;$('#app').style.display='none';$('#login').style.display='grid'}
 const NAV=[['dash','🏠','Dashboard'],['animals','🐖','Animals'],['feed','🌾','Feed stock'],['orders','📦','Orders'],['expenses','🧾','Expenses'],['insights','📈','Spending patterns'],['investors','🤝','Investors']];
 async function start(){try{D=await api('GET','data');$('#login').style.display='none';$('#app').style.display='grid';go(page)}catch(e){out();toast(e.message||'Unable to load farm data',1)}}
 function go(p){page=p;$('#nav').innerHTML=`<div class="brand">Oink Farms<small>Admin portal</small></div>`+NAV.map(n=>`<a class="${n[0]==p?'on':''}" onclick="go('${n[0]}')"><span>${n[1]}</span>${n[2]}</a>`).join('')+`<a class="out" onclick="out()"><span>🚪</span>Sign out</a>`;
-CH.forEach(c=>c.destroy());CH=[];$('#main').innerHTML=P[p]();(A[p]||(()=>{}))();scrollTo(0,0)}
+CH.forEach(c=>c.destroy());CH=[];$('#main').innerHTML=`<div class="top"><div><p>Signed in as ${esc(OinkSheets.userEmail)}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(OINK_CONFIG.spreadsheetId)}/edit" target="_blank" rel="noopener">Open Google Sheet</a><a class="btn ghost" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(OINK_CONFIG.spreadsheetId)}/export?format=xlsx">Download Excel</a><button class="btn ghost" onclick="refreshData()">Refresh</button></div></div>`+P[p]();(A[p]||(()=>{}))();scrollTo(0,0)}
+const refreshData=safe(async()=>{D=await api('GET','data');go(page);toast('Data refreshed')});
 const mk=(id,cfg)=>CH.push(new Chart($('#'+id),cfg));
 const head=(t,s,btn)=>`<div class="top"><div><h1>${t}</h1><p>${s}</p></div>${btn||''}</div>`;
 const addBtn=s=>`<button class="btn" onclick="openForm('${s}')">+ ${SC[s].add}</button>`;
@@ -109,5 +115,4 @@ const msg=`Hello ${f.supplier}, this is Oink Farms. Please supply ${n} kg of ${f
 if(f.phone)window.open('https://wa.me/'+String(f.phone).replace(/\D/g,'')+'?text='+encodeURIComponent(msg),'_blank');closeM();await load();go('orders');toast('Order saved')})}
 const deliver=safe(async id=>{const o=D.Orders.find(x=>x.id==id),f=D.Feed.find(x=>x.item==o.item);await api('PUT','Orders/'+id,{status:'Delivered'});if(f)await api('PUT','Feed/'+f.id,{qtyKg:f.qtyKg+o.qtyKg});
 await api('POST','Expenses',{date:new Date().toISOString().slice(0,10),category:'Feed',description:'Order: '+o.item+' '+o.qtyKg+' kg',amount:o.estCost,paidTo:o.supplier});await load();go('orders');toast('Stock updated and expense logged')});
-if(T)start();
 </script></body></html>
