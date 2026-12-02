@@ -11,7 +11,9 @@
     *{box-sizing:border-box}body{margin:0;min-width:320px}a{color:inherit}button{font:inherit}
     .wrap{width:min(1120px,calc(100% - 40px));margin:auto}.nav{height:78px;display:flex;align-items:center;justify-content:space-between}
     .logo{font-weight:850;font-size:21px;letter-spacing:-.06em;text-decoration:none}.logo span{color:#df7453}
-    .nav a.contact{font-size:14px;font-weight:650;text-decoration:none;border:1px solid #d6ccbf;padding:10px 15px;border-radius:99px}
+    .nav-actions{display:flex;align-items:center;gap:10px}.nav-actions a{font-size:14px;font-weight:700;text-decoration:none;border-radius:99px;padding:10px 15px}
+    .nav a.contact{font-weight:650;border:1px solid #d6ccbf}
+    .nav a.admin-link{background:#d96f50;color:#fff;box-shadow:0 6px 14px #a84c3420}
     .hero{min-height:650px;display:grid;grid-template-columns:1.04fr .96fr;align-items:center;gap:36px;padding:48px 0 76px}
     .eyebrow{display:inline-flex;gap:8px;align-items:center;color:#6b7b63;text-transform:uppercase;letter-spacing:.13em;font-size:11px;font-weight:800}
     .dot{width:8px;height:8px;border-radius:50%;background:#df7453;box-shadow:0 0 0 5px #df745322}
@@ -43,14 +45,17 @@
     footer{border-top:1px solid #e1d8cd;padding:23px 0 34px;color:#737b72;font-size:12px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
     @keyframes bob{0%,100%{transform:rotateY(180deg) rotate(-5deg) translateY(0)}50%{transform:rotateY(180deg) rotate(-5deg) translateY(-8px)}}
     @media(max-width:760px){.hero{grid-template-columns:1fr;padding-top:34px;gap:8px}.hero-copy{padding-top:12px}.scene{height:400px}.farm-card{height:300px;max-width:360px}.sun{width:240px;height:240px}.pig{font-size:100px;right:10px}.features{grid-template-columns:1fr;gap:8px;padding-bottom:38px}.feature{padding:12px 0}.visit{grid-template-columns:1fr;padding:34px 0 42px}.visit .directions{justify-self:start}.caption{font-size:11px}}
-    @media(max-width:420px){.nav{height:auto;min-height:78px;gap:8px;padding:12px 0}.nav a.contact{font-size:12px;padding:8px 10px}}
+    @media(max-width:420px){.nav{height:auto;min-height:78px;gap:8px;padding:12px 0}.nav-actions{gap:6px}.nav-actions a{font-size:11px;padding:8px 9px}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
   </style>
 </head>
 <body>
   <header class="wrap nav">
     <a class="logo" href="#" aria-label="Oink Farms home">OINK<span>FARMS</span></a>
-    <a class="contact" href="mailto:oinkswinefarms@gmail.com">Get in touch ↗</a>
+    <div class="nav-actions">
+      <a class="admin-link" href="admin/">Admin login</a>
+      <a class="contact" href="mailto:oinkswinefarms@gmail.com">Get in touch ↗</a>
+    </div>
   </header>
   <main class="wrap">
     <section class="hero">

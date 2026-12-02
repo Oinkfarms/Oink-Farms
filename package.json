@@ -1,0 +1,1 @@
+{"name":"oink-farms","version":"1.0.0","scripts":{"start":"node server.js","migrate:workbook":"node migrate-workbook.js"},"dependencies":{"express":"^4.19.2","express-rate-limit":"^8.7.5","pg":"^8.23.1"},"devDependencies":{"xlsx":"^0.18.5"}}
