@@ -135,7 +135,7 @@
     if (method === 'POST') {
       const id = Math.max(0, ...rows.map(row => Number(row.id) || 0)) + 1;
       const created = { id, ...body };
-      await request(rangeUrl(sheet, 'A:Z', '?valueInputOption=RAW&insertDataOption=INSERT_ROWS'), {
+      await request(rangeUrl(sheet, 'A:Z', ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS'), {
         method: 'POST',
         body: JSON.stringify({ majorDimension: 'ROWS', values: [rowValues(sheet, created)] })
       });
