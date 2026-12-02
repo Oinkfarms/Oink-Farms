@@ -1,8 +1,8 @@
-name: Deploy Oink Farms public site to GitHub Pages
+name: Deploy public site to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   workflow_dispatch:
 
 permissions:
@@ -25,12 +25,12 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure Pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
-      - name: Upload site
+      - name: Add admin portal to static site
+        run: mkdir -p site/admin && cp -R admin/. site/admin/
+      - name: Upload static site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
-      - name: Deploy
+          path: site
+      - name: Deploy to Pages
         id: deployment
         uses: actions/deploy-pages@v4
